@@ -439,26 +439,28 @@ const PHOTO_EXTENSIONS = ["jpg", "jpeg", "png", "webp"];
 
 /**
  * Shows a real photo for this car when one exists at /public/cars/<id>.<ext> —
- * see /public/cars/README.md for exactly how to add one. Falls back to the
- * stylized SVG illustration when no photo is present (or the car has been
- * customized away from stock, since a static photo can't reflect that).
+ * see /public/cars/README.md for exactly how to add one — and keeps showing it
+ * regardless of the customization controls, since those can't be applied to a
+ * locked photo (recoloring the whole image would also recolor the background
+ * behind the car). Falls back to the stylized SVG illustration only when no
+ * photo exists for this car.
  */
 function CarPreview({
   car,
-  isStock,
   paint,
   wheelStyle,
   caliper,
   spoiler,
   lowered,
+  onPhotoAvailable,
 }: {
   car: Car;
-  isStock: boolean;
   paint: string;
   wheelStyle: WheelStyle;
   caliper: string;
   spoiler: boolean;
   lowered: boolean;
+  onPhotoAvailable: (hasPhoto: boolean) => void;
 }) {
   // Preload off-DOM so a missing photo never flashes a broken-image icon —
   // the illustration renders immediately and we only swap to a photo once one
@@ -467,7 +469,7 @@ function CarPreview({
 
   useEffect(() => {
     setPhotoUrl(null);
-    if (!isStock) return;
+    onPhotoAvailable(false);
     let cancelled = false;
     (async () => {
       for (const ext of PHOTO_EXTENSIONS) {
@@ -481,6 +483,7 @@ function CarPreview({
         if (cancelled) return;
         if (ok) {
           setPhotoUrl(url);
+          onPhotoAvailable(true);
           return;
         }
       }
@@ -488,7 +491,8 @@ function CarPreview({
     return () => {
       cancelled = true;
     };
-  }, [car.id, isStock]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onPhotoAvailable is a stable setState wrapper from the parent
+  }, [car.id]);
 
   return (
     <div className="relative">
@@ -521,17 +525,9 @@ export default function CarConfigurator() {
   const [spoiler, setSpoiler] = useState(false);
   const [lowered, setLowered] = useState(false);
 
-  const car = useMemo<Car>(() => cars.find((c) => c.id === selectedId) ?? cars[0], [selectedId]);
+  const [hasPhoto, setHasPhoto] = useState(false);
 
-  // Nothing has been customized away from stock — safe to show a real photo (if
-  // one exists for this car) instead of the illustration, since a photo can't
-  // reflect a paint/wheel/wing change.
-  const isStock =
-    paint.toLowerCase() === car.stockColor.toLowerCase() &&
-    wheelStyle === "multi" &&
-    caliper === CALIPERS[0].hex &&
-    !spoiler &&
-    !lowered;
+  const car = useMemo<Car>(() => cars.find((c) => c.id === selectedId) ?? cars[0], [selectedId]);
 
   function selectCar(c: Car) {
     setSelectedId(c.id);
@@ -616,98 +612,106 @@ export default function CarConfigurator() {
             caliper={caliper}
             spoiler={spoiler}
             lowered={lowered}
-            isStock={isStock}
+            onPhotoAvailable={setHasPhoto}
           />
           <p className="mt-1 text-center text-[11px] text-zinc-600">
-            {isStock
-              ? "Shows a real photo when one is available for this car; otherwise a stylized illustration."
+            {hasPhoto
+              ? "Real photo for this car — the controls below are disabled since a photo can't be repainted or reshaped."
               : "Stylized illustration for customization — proportions are illustrative, not a scaled reproduction of the manufacturer’s design."}
           </p>
         </div>
 
         {/* Controls */}
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-6 space-y-6">
-          <div>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              Paint
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              {PAINTS.map((p) => (
-                <button
-                  key={p.hex}
-                  title={p.name}
-                  onClick={() => setPaint(p.hex)}
-                  className={`h-8 w-8 rounded-full border-2 transition ${
-                    paint.toLowerCase() === p.hex.toLowerCase()
-                      ? "border-amber-400 scale-110"
-                      : "border-zinc-700 hover:border-zinc-500"
-                  }`}
-                  style={{ backgroundColor: p.hex }}
+          {hasPhoto && (
+            <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200/90">
+              This car has a real photo, so these controls are disabled — a static photo can&apos;t
+              be repainted, re-wheeled, or reshaped the way the illustration can.
+            </p>
+          )}
+          <fieldset disabled={hasPhoto} className={hasPhoto ? "space-y-6 opacity-40" : "space-y-6"}>
+            <div>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                Paint
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                {PAINTS.map((p) => (
+                  <button
+                    key={p.hex}
+                    title={p.name}
+                    onClick={() => setPaint(p.hex)}
+                    className={`h-8 w-8 rounded-full border-2 transition disabled:cursor-not-allowed ${
+                      paint.toLowerCase() === p.hex.toLowerCase()
+                        ? "border-amber-400 scale-110"
+                        : "border-zinc-700 hover:border-zinc-500"
+                    }`}
+                    style={{ backgroundColor: p.hex }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                Wheels
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                {WHEEL_STYLES.map((w) => (
+                  <button
+                    key={w.id}
+                    onClick={() => setWheelStyle(w.id)}
+                    className={`rounded-lg border px-3 py-1.5 text-sm transition disabled:cursor-not-allowed ${
+                      wheelStyle === w.id
+                        ? "border-amber-400/60 bg-amber-400/10 text-amber-100"
+                        : "border-zinc-700 text-zinc-300 hover:border-zinc-500"
+                    }`}
+                  >
+                    {w.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                Brake Calipers
+              </h3>
+              <div className="flex flex-wrap gap-2">
+                {CALIPERS.map((c) => (
+                  <button
+                    key={c.hex}
+                    title={c.name}
+                    onClick={() => setCaliper(c.hex)}
+                    className={`h-7 w-7 rounded-full border-2 transition disabled:cursor-not-allowed ${
+                      caliper === c.hex ? "border-amber-400 scale-110" : "border-zinc-700 hover:border-zinc-500"
+                    }`}
+                    style={{ backgroundColor: c.hex }}
+                  />
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-4">
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={spoiler}
+                  onChange={(e) => setSpoiler(e.target.checked)}
+                  className="h-4 w-4 accent-amber-400"
                 />
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              Wheels
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              {WHEEL_STYLES.map((w) => (
-                <button
-                  key={w.id}
-                  onClick={() => setWheelStyle(w.id)}
-                  className={`rounded-lg border px-3 py-1.5 text-sm transition ${
-                    wheelStyle === w.id
-                      ? "border-amber-400/60 bg-amber-400/10 text-amber-100"
-                      : "border-zinc-700 text-zinc-300 hover:border-zinc-500"
-                  }`}
-                >
-                  {w.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              Brake Calipers
-            </h3>
-            <div className="flex flex-wrap gap-2">
-              {CALIPERS.map((c) => (
-                <button
-                  key={c.hex}
-                  title={c.name}
-                  onClick={() => setCaliper(c.hex)}
-                  className={`h-7 w-7 rounded-full border-2 transition ${
-                    caliper === c.hex ? "border-amber-400 scale-110" : "border-zinc-700 hover:border-zinc-500"
-                  }`}
-                  style={{ backgroundColor: c.hex }}
+                Rear wing
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-300">
+                <input
+                  type="checkbox"
+                  checked={lowered}
+                  onChange={(e) => setLowered(e.target.checked)}
+                  className="h-4 w-4 accent-amber-400"
                 />
-              ))}
+                Lowered stance
+              </label>
             </div>
-          </div>
-
-          <div className="flex flex-wrap gap-4">
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-300">
-              <input
-                type="checkbox"
-                checked={spoiler}
-                onChange={(e) => setSpoiler(e.target.checked)}
-                className="h-4 w-4 accent-amber-400"
-              />
-              Rear wing
-            </label>
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-300">
-              <input
-                type="checkbox"
-                checked={lowered}
-                onChange={(e) => setLowered(e.target.checked)}
-                className="h-4 w-4 accent-amber-400"
-              />
-              Lowered stance
-            </label>
-          </div>
+          </fieldset>
         </div>
       </section>
 
