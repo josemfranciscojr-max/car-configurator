@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cars, categories, type BodyStyle, type Car } from "@/lib/carData";
 
 type WheelStyle = "multi" | "y" | "turbine";
@@ -435,6 +435,84 @@ function formatUSD(n: number) {
   return n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 }
 
+const PHOTO_EXTENSIONS = ["jpg", "jpeg", "png", "webp"];
+
+/**
+ * Shows a real photo for this car when one exists at /public/cars/<id>.<ext> —
+ * see /public/cars/README.md for exactly how to add one. Falls back to the
+ * stylized SVG illustration when no photo is present (or the car has been
+ * customized away from stock, since a static photo can't reflect that).
+ */
+function CarPreview({
+  car,
+  isStock,
+  paint,
+  wheelStyle,
+  caliper,
+  spoiler,
+  lowered,
+}: {
+  car: Car;
+  isStock: boolean;
+  paint: string;
+  wheelStyle: WheelStyle;
+  caliper: string;
+  spoiler: boolean;
+  lowered: boolean;
+}) {
+  // Preload off-DOM so a missing photo never flashes a broken-image icon —
+  // the illustration renders immediately and we only swap to a photo once one
+  // has actually finished loading successfully.
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPhotoUrl(null);
+    if (!isStock) return;
+    let cancelled = false;
+    (async () => {
+      for (const ext of PHOTO_EXTENSIONS) {
+        const url = `/cars/${car.id}.${ext}`;
+        const ok = await new Promise<boolean>((resolve) => {
+          const img = new window.Image();
+          img.onload = () => resolve(true);
+          img.onerror = () => resolve(false);
+          img.src = url;
+        });
+        if (cancelled) return;
+        if (ok) {
+          setPhotoUrl(url);
+          return;
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [car.id, isStock]);
+
+  return (
+    <div className="relative">
+      {photoUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element -- optional user-supplied file, existence checked before render
+        <img
+          src={photoUrl}
+          alt={`${car.year} ${car.make} ${car.model}`}
+          className="w-full rounded-xl object-contain"
+        />
+      ) : (
+        <CarIllustration
+          bodyStyle={car.bodyStyle}
+          paint={paint}
+          wheelStyle={wheelStyle}
+          caliper={caliper}
+          spoiler={spoiler}
+          lowered={lowered}
+        />
+      )}
+    </div>
+  );
+}
+
 export default function CarConfigurator() {
   const [selectedId, setSelectedId] = useState<string>(cars[0].id);
   const [paint, setPaint] = useState<string>(cars[0].stockColor);
@@ -444,6 +522,16 @@ export default function CarConfigurator() {
   const [lowered, setLowered] = useState(false);
 
   const car = useMemo<Car>(() => cars.find((c) => c.id === selectedId) ?? cars[0], [selectedId]);
+
+  // Nothing has been customized away from stock — safe to show a real photo (if
+  // one exists for this car) instead of the illustration, since a photo can't
+  // reflect a paint/wheel/wing change.
+  const isStock =
+    paint.toLowerCase() === car.stockColor.toLowerCase() &&
+    wheelStyle === "multi" &&
+    caliper === CALIPERS[0].hex &&
+    !spoiler &&
+    !lowered;
 
   function selectCar(c: Car) {
     setSelectedId(c.id);
@@ -521,17 +609,19 @@ export default function CarConfigurator() {
             </button>
           </div>
 
-          <CarIllustration
-            bodyStyle={car.bodyStyle}
+          <CarPreview
+            car={car}
             paint={paint}
             wheelStyle={wheelStyle}
             caliper={caliper}
             spoiler={spoiler}
             lowered={lowered}
+            isStock={isStock}
           />
           <p className="mt-1 text-center text-[11px] text-zinc-600">
-            Stylized illustration for customization — proportions are illustrative, not a scaled
-            reproduction of the manufacturer&apos;s design.
+            {isStock
+              ? "Shows a real photo when one is available for this car; otherwise a stylized illustration."
+              : "Stylized illustration for customization — proportions are illustrative, not a scaled reproduction of the manufacturer’s design."}
           </p>
         </div>
 
