@@ -32,82 +32,169 @@ const WHEEL_STYLES: { id: WheelStyle; name: string }[] = [
 interface BodyConfig {
   path: string;
   windowPoints: string;
+  /** short vertical seam splitting the greenhouse into front/rear side windows (B-pillar) */
+  doorSeam?: [number, number, number, number];
   sillY: number;
   wheelCy: number;
   wheelR: number;
   frontWheelCx: number;
   rearWheelCx: number;
   spoiler: { x: number; y: number };
+  mirror: { x: number; y: number };
+  headlight: { x: number; y: number; w: number; h: number; angle: number };
+  taillight: { x: number; y: number; w: number; h: number; angle: number };
+  roofRail?: string;
 }
 
+/**
+ * A real car's profile is mostly a smooth curve (hood -> windshield -> roof ->
+ * rear glass/tail) but meets a genuinely flat, near-vertical bumper face at each
+ * end — not another smooth curve. So this takes `points` as
+ * [frontBottom, frontBumperTop, ...smooth hood/roof/tail points..., rearBumperTop,
+ * rearBottom]: the two end segments are drawn as straight lines, and only the
+ * profile in between is a Catmull-Rom spline (converted to cubic beziers) that
+ * passes exactly through each coordinate — unlike a midpoint-control-point
+ * scheme, so real proportions (hood length, roof peak, trunk break) come through
+ * instead of rounding into a generic blob. Closed with a straight sill line back
+ * to the start, since both endpoints already sit at ground height.
+ */
+function smoothBodyPath(points: ReadonlyArray<readonly [number, number]>): string {
+  const curve = points.slice(1, points.length - 1);
+  const n = curve.length;
+  let d = `M${points[0][0]} ${points[0][1]} L${curve[0][0]} ${curve[0][1]} `;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = curve[Math.max(i - 1, 0)];
+    const p1 = curve[i];
+    const p2 = curve[i + 1];
+    const p3 = curve[Math.min(i + 2, n - 1)];
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += `C${c1x} ${c1y} ${c2x} ${c2y} ${p2[0]} ${p2[1]} `;
+  }
+  const last = points[points.length - 1];
+  return d + `L${last[0]} ${last[1]} Z`;
+}
+
+// Proportions below are redrawn from real side-profile reference photos (a BMW M3
+// Competition xDrive, a Porsche 911 Carrera, and an Audi RS 6 Avant) so the coupe,
+// sedan and wagon silhouettes track actual hood length, roofline rake, and tail
+// treatment rather than a generic "car" shape.
+// Shared low-car front end (bumper -> gently curved nose -> a genuinely flat hood
+// run -> a distinctly steeper windshield rake into the A-pillar). Modern sport
+// coupes/sedans/wagons share roughly this front treatment; only the cabin/tail
+// differs by body style below.
+const LOW_FRONT: ReadonlyArray<readonly [number, number]> = [
+  [56, 236], [58, 206], [85, 196], [130, 190], [185, 186], [210, 155], [228, 115],
+];
+
 const BODY_CONFIG: Record<BodyStyle, BodyConfig> = {
+  // Flat-ish roof plateau, then a continuously *accelerating* taper (gentle at
+  // first, steep near the tail) with no trunk break — Porsche 911-style fastback.
   coupe: {
-    path:
-      "M60 225 C60 205 75 190 100 185 C130 150 175 120 230 108 C290 98 340 96 380 98 " +
-      "C430 100 470 112 500 130 C560 150 620 165 670 185 C705 195 730 205 745 222 " +
-      "L745 232 C745 236 740 238 730 238 L65 238 C60 238 58 232 60 225 Z",
-    windowPoints: "192,178 246,124 330,112 428,116 498,146 462,178",
-    sillY: 230,
+    path: smoothBodyPath([
+      ...LOW_FRONT,
+      [270, 102], [330, 99], [390, 104], [450, 118], [510, 138], [570, 160],
+      [625, 182], [670, 200], [705, 213], [728, 224],
+      [735, 230], [740, 236],
+    ]),
+    windowPoints: "200,178 230,120 330,104 430,122 495,148 452,158",
+    doorSeam: [325, 102, 329, 158],
+    sillY: 236,
     wheelCy: 246,
     wheelR: 50,
     frontWheelCx: 195,
-    rearWheelCx: 615,
-    spoiler: { x: 640, y: 170 },
+    rearWheelCx: 600,
+    spoiler: { x: 635, y: 170 },
+    mirror: { x: 222, y: 168 },
+    headlight: { x: 78, y: 200, w: 22, h: 8, angle: -10 },
+    taillight: { x: 715, y: 216, w: 16, h: 9, angle: 14 },
   },
+  // Short flat roof, then a *short, steep* rear-glass drop into a genuinely flat
+  // trunk lid (the "three-box" break), before the rear bumper — BMW M3-style.
   sedan: {
-    path:
-      "M60 225 C60 205 75 190 105 185 C140 150 185 122 240 110 C275 100 300 98 320 100 " +
-      "C360 98 420 98 460 102 C480 104 495 108 505 118 C515 130 520 140 522 155 " +
-      "C560 158 620 160 670 168 C705 175 730 190 742 210 L745 225 " +
-      "C745 234 740 238 730 238 L65 238 C60 238 58 232 60 225 Z",
-    windowPoints: "196,178 250,120 310,108 452,108 500,120 505,150 476,178",
-    sillY: 230,
+    path: smoothBodyPath([
+      ...LOW_FRONT,
+      [270, 99], [350, 97], [385, 105], [405, 118], [418, 135],
+      [460, 142], [520, 144], [580, 148],
+      [630, 160], [670, 178], [700, 196], [720, 210],
+      [730, 222], [735, 228], [740, 236],
+    ]),
+    windowPoints: "200,178 230,118 350,100 408,118 420,138 390,142",
+    doorSeam: [345, 98, 349, 145],
+    sillY: 236,
     wheelCy: 246,
     wheelR: 50,
     frontWheelCx: 200,
-    rearWheelCx: 605,
-    spoiler: { x: 560, y: 152 },
+    rearWheelCx: 575,
+    spoiler: { x: 555, y: 152 },
+    mirror: { x: 222, y: 168 },
+    headlight: { x: 78, y: 200, w: 22, h: 8, angle: -8 },
+    taillight: { x: 718, y: 214, w: 16, h: 10, angle: 8 },
   },
+  // Like the coupe, but the flat roof plateau runs longer before a continuous
+  // taper (no trunk break) — Audi Sportback-style liftback, e.g. the RS5.
   sportback: {
-    path:
-      "M60 225 C60 205 75 190 105 185 C140 152 185 122 240 110 C290 100 340 98 390 100 " +
-      "C440 102 480 108 515 120 C560 135 610 150 655 168 C690 180 715 192 735 210 " +
-      "L742 225 C742 234 738 238 728 238 L65 238 C60 238 58 232 60 225 Z",
-    windowPoints: "196,178 250,120 320,108 420,108 496,128 552,166 500,178",
-    sillY: 230,
+    path: smoothBodyPath([
+      ...LOW_FRONT,
+      [270, 98], [360, 96], [410, 102], [460, 114], [510, 132], [560, 152],
+      [610, 172], [655, 190], [695, 206], [720, 218],
+      [730, 226], [735, 231], [740, 236],
+    ]),
+    windowPoints: "200,178 230,118 360,98 415,112 470,138 528,164 486,172",
+    doorSeam: [355, 97, 359, 150],
+    sillY: 236,
+    wheelCy: 246,
+    wheelR: 50,
+    frontWheelCx: 200,
+    rearWheelCx: 590,
+    spoiler: { x: 625, y: 184 },
+    mirror: { x: 224, y: 166 },
+    headlight: { x: 78, y: 200, w: 22, h: 8, angle: -8 },
+    taillight: { x: 712, y: 220, w: 16, h: 10, angle: 12 },
+  },
+  // A *very long* flat roof plateau, then a steep near-vertical tailgate drop with
+  // an integrated roof-edge lip and a visible roof rail — Audi RS 6 Avant-style.
+  wagon: {
+    path: smoothBodyPath([
+      ...LOW_FRONT,
+      [270, 97], [430, 90], [560, 89], [610, 91],
+      [630, 100], [642, 125], [650, 155], [656, 185], [660, 210],
+      [672, 226], [738, 235],
+    ]),
+    windowPoints: "200,178 230,118 360,96 520,88 592,92 620,110 620,148",
+    doorSeam: [420, 89, 424, 148],
+    roofRail: "M300 90 L590 92",
+    sillY: 236,
     wheelCy: 246,
     wheelR: 50,
     frontWheelCx: 200,
     rearWheelCx: 610,
-    spoiler: { x: 630, y: 165 },
+    spoiler: { x: 632, y: 98 },
+    mirror: { x: 222, y: 166 },
+    headlight: { x: 78, y: 200, w: 22, h: 8, angle: -8 },
+    taillight: { x: 692, y: 224, w: 14, h: 12, angle: 3 },
   },
-  wagon: {
-    path:
-      "M60 225 C60 205 75 190 105 185 C140 150 185 122 240 110 C275 100 300 98 330 98 " +
-      "C420 96 520 96 610 98 C630 99 645 102 655 110 C665 128 668 158 668 188 " +
-      "C668 205 662 218 648 225 C690 226 720 228 738 231 L742 225 " +
-      "C742 234 738 238 728 238 L65 238 C60 238 58 232 60 225 Z",
-    windowPoints: "196,178 250,120 310,108 600,102 636,114 636,178",
-    sillY: 230,
-    wheelCy: 246,
-    wheelR: 50,
-    frontWheelCx: 200,
-    rearWheelCx: 620,
-    spoiler: { x: 645, y: 106 },
-  },
+  // Taller nose and greenhouse, a long flat high roof, then a sloped "coupe-SUV"
+  // tail with more ground clearance — Audi RS Q8-style.
   suv: {
-    path:
-      "M55 222 C55 200 72 182 100 175 C135 140 180 105 240 90 C280 80 320 78 360 78 " +
-      "C440 76 520 76 590 80 C620 82 645 90 665 105 C690 122 710 140 725 165 " +
-      "C738 182 745 198 745 212 L745 222 C745 231 740 235 730 235 " +
-      "L60 235 C55 235 52 229 55 222 Z",
-    windowPoints: "188,168 250,112 320,92 560,90 636,112 668,150 630,168",
-    sillY: 226,
-    wheelCy: 242,
+    path: smoothBodyPath([
+      [52, 220], [55, 192], [85, 178], [140, 168], [195, 164], [220, 130], [240, 95],
+      [300, 80], [420, 78], [500, 80], [550, 92], [590, 110], [625, 132], [655, 156], [680, 178],
+      [705, 202], [738, 218],
+    ]),
+    windowPoints: "190,158 222,110 300,82 460,79 540,90 588,122 552,132",
+    doorSeam: [330, 80, 334, 120],
+    sillY: 220,
+    wheelCy: 240,
     wheelR: 54,
     frontWheelCx: 195,
-    rearWheelCx: 620,
-    spoiler: { x: 610, y: 82 },
+    rearWheelCx: 635,
+    spoiler: { x: 606, y: 96 },
+    mirror: { x: 232, y: 148 },
+    headlight: { x: 75, y: 186, w: 24, h: 9, angle: -12 },
+    taillight: { x: 698, y: 200, w: 16, h: 11, angle: 10 },
   },
 };
 
@@ -157,6 +244,16 @@ function wheelSpokes(style: WheelStyle, cx: number, cy: number, r: number, calip
   );
 }
 
+/** Lighten (positive percent) or darken (negative) a hex color, for the body's character line. */
+function shade(hex: string, percent: number): string {
+  const n = parseInt(hex.replace("#", ""), 16);
+  const clamp = (v: number) => Math.max(0, Math.min(255, v));
+  const r = clamp(((n >> 16) & 255) + Math.round(255 * (percent / 100)));
+  const g = clamp(((n >> 8) & 255) + Math.round(255 * (percent / 100)));
+  const b = clamp((n & 255) + Math.round(255 * (percent / 100)));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
 function Wheel({
   cx,
   cy,
@@ -198,6 +295,18 @@ function CarIllustration({
   const cfg = BODY_CONFIG[bodyStyle];
   const bodyShift = lowered ? 9 : 0;
   const wheelR = cfg.wheelR * (lowered ? 0.94 : 1);
+  const dark = shade(paint, -38);
+  const darker = shade(paint, -55);
+  const light = shade(paint, 22);
+
+  // A fender-arch "flare" drawn as a downward bulge from the sill directly over
+  // each wheel — this is what actually reads as a wheel arch in profile, rather
+  // than the tire just poking out from under a flat rocker line.
+  function flare(cx: number) {
+    const halfW = wheelR * 1.02;
+    const dip = cfg.sillY + 7;
+    return `M${cx - halfW} ${cfg.sillY} C${cx - halfW * 0.62} ${dip} ${cx + halfW * 0.62} ${dip} ${cx + halfW} ${cfg.sillY} L${cx + halfW} ${cfg.sillY - 5} L${cx - halfW} ${cfg.sillY - 5} Z`;
+  }
 
   return (
     <svg viewBox="0 0 820 300" className="w-full h-auto" role="img" aria-label="Stylized side profile of the selected car">
@@ -207,20 +316,94 @@ function CarIllustration({
       <Wheel cx={cfg.rearWheelCx} cy={cfg.wheelCy} r={wheelR} style={wheelStyle} caliper={caliper} />
 
       <g transform={`translate(0, ${bodyShift})`}>
-        <path d={cfg.path} fill={paint} stroke="rgba(0,0,0,0.45)" strokeWidth={2.5} />
+        <path d={cfg.path} fill={paint} stroke={darker} strokeWidth={2.5} strokeLinejoin="round" />
+
+        {/* fender flares over each wheel */}
+        <path d={flare(cfg.frontWheelCx)} fill={paint} stroke={darker} strokeWidth={1.5} />
+        <path d={flare(cfg.rearWheelCx)} fill={paint} stroke={darker} strokeWidth={1.5} />
+
+        {/* rocker panel / side skirt between the wheels */}
+        <rect
+          x={cfg.frontWheelCx + wheelR * 0.55}
+          y={cfg.sillY - 6}
+          width={Math.max(0, cfg.rearWheelCx - wheelR * 0.55 - (cfg.frontWheelCx + wheelR * 0.55))}
+          height={7}
+          fill={darker}
+          opacity={0.85}
+        />
+
+        {/* character line along the beltline for a hint of panel dimension */}
+        <path d={cfg.path} fill="none" stroke={light} strokeWidth={1} opacity={0.3} />
+
+        {cfg.roofRail && <path d={cfg.roofRail} stroke={darker} strokeWidth={3} strokeLinecap="round" fill="none" opacity={0.8} />}
+
         <path
           d={cfg.path}
           fill="url(#sheen)"
-          opacity="0.35"
+          opacity="0.3"
           style={{ mixBlendMode: "screen" }}
         />
+
         <polygon
           points={cfg.windowPoints}
           fill="#8fb4c9"
           opacity="0.55"
-          stroke="rgba(0,0,0,0.4)"
+          stroke="rgba(0,0,0,0.45)"
           strokeWidth={1.5}
         />
+        {cfg.doorSeam && (
+          <line
+            x1={cfg.doorSeam[0]}
+            y1={cfg.doorSeam[1]}
+            x2={cfg.doorSeam[2]}
+            y2={cfg.doorSeam[3]}
+            stroke="rgba(0,0,0,0.35)"
+            strokeWidth={1.5}
+          />
+        )}
+
+        {/* mirror */}
+        <path
+          d={`M${cfg.mirror.x} ${cfg.mirror.y} q10 -3 14 4 q2 6 -6 8 q-9 1 -10 -6 Z`}
+          fill={dark}
+          stroke={darker}
+          strokeWidth={0.75}
+        />
+
+        {/* headlight / taillight accents */}
+        <rect
+          x={cfg.headlight.x}
+          y={cfg.headlight.y}
+          width={cfg.headlight.w}
+          height={cfg.headlight.h}
+          rx={cfg.headlight.h / 2}
+          fill="#f5f2df"
+          opacity={0.9}
+          transform={`rotate(${cfg.headlight.angle} ${cfg.headlight.x} ${cfg.headlight.y})`}
+        />
+        <rect
+          x={cfg.taillight.x}
+          y={cfg.taillight.y}
+          width={cfg.taillight.w}
+          height={cfg.taillight.h}
+          rx={cfg.taillight.h / 2}
+          fill="#c8102e"
+          opacity={0.92}
+          transform={`rotate(${cfg.taillight.angle} ${cfg.taillight.x} ${cfg.taillight.y})`}
+        />
+
+        {/* front splitter + rear diffuser */}
+        <rect x={40} y={cfg.sillY - 3} width={70} height={5} rx={1.5} fill={darker} opacity={0.9} />
+        <rect
+          x={cfg.rearWheelCx + wheelR * 0.5}
+          y={cfg.sillY - 3}
+          width={90}
+          height={5}
+          rx={1.5}
+          fill={darker}
+          opacity={0.9}
+        />
+
         {spoiler && (
           <g>
             <rect x={cfg.spoiler.x - 4} y={cfg.spoiler.y - 16} width={6} height={30} fill="#111214" />
