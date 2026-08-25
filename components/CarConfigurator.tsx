@@ -438,15 +438,15 @@ function formatUSD(n: number) {
 const PHOTO_EXTENSIONS = ["jpg", "jpeg", "png", "webp"];
 
 /**
- * Shows a real photo for this car when one exists at /public/cars/<id>.<ext> —
- * see /public/cars/README.md for exactly how to add one — and keeps showing it
- * regardless of the customization controls, since those can't be applied to a
- * locked photo (recoloring the whole image would also recolor the background
- * behind the car). Falls back to the stylized SVG illustration only when no
- * photo exists for this car.
+ * Preloads /public/cars/<id>.<ext> off-DOM (see /public/cars/README.md for how
+ * to add one) so we know whether a real photo exists for this car without ever
+ * flashing a broken-image icon. Does not decide what to show — the parent picks
+ * between the photo and the fully-live illustration via `mode`, so customizing
+ * never gets disabled just because a photo happens to exist.
  */
 function CarPreview({
   car,
+  mode,
   paint,
   wheelStyle,
   caliper,
@@ -455,6 +455,7 @@ function CarPreview({
   onPhotoAvailable,
 }: {
   car: Car;
+  mode: "photo" | "illustration";
   paint: string;
   wheelStyle: WheelStyle;
   caliper: string;
@@ -462,9 +463,6 @@ function CarPreview({
   lowered: boolean;
   onPhotoAvailable: (hasPhoto: boolean) => void;
 }) {
-  // Preload off-DOM so a missing photo never flashes a broken-image icon —
-  // the illustration renders immediately and we only swap to a photo once one
-  // has actually finished loading successfully.
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -496,7 +494,7 @@ function CarPreview({
 
   return (
     <div className="relative">
-      {photoUrl ? (
+      {mode === "photo" && photoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- optional user-supplied file, existence checked before render
         <img
           src={photoUrl}
@@ -526,6 +524,11 @@ export default function CarConfigurator() {
   const [lowered, setLowered] = useState(false);
 
   const [hasPhoto, setHasPhoto] = useState(false);
+  // null = "no explicit choice yet for this car" -> default to photo once one is
+  // found, otherwise the illustration. Once the viewer picks a tab, that choice
+  // sticks until they pick a different car.
+  const [manualMode, setManualMode] = useState<"photo" | "illustration" | null>(null);
+  const mode: "photo" | "illustration" = manualMode ?? (hasPhoto ? "photo" : "illustration");
 
   const car = useMemo<Car>(() => cars.find((c) => c.id === selectedId) ?? cars[0], [selectedId]);
 
@@ -536,6 +539,7 @@ export default function CarConfigurator() {
     setCaliper(CALIPERS[0].hex);
     setSpoiler(false);
     setLowered(false);
+    setManualMode(null);
   }
 
   function resetMods() {
@@ -605,8 +609,30 @@ export default function CarConfigurator() {
             </button>
           </div>
 
+          {hasPhoto && (
+            <div className="mb-3 inline-flex rounded-lg border border-zinc-700 bg-zinc-950/60 p-0.5 text-sm">
+              <button
+                onClick={() => setManualMode("photo")}
+                className={`rounded-md px-3 py-1.5 transition ${
+                  mode === "photo" ? "bg-amber-400/15 text-amber-100" : "text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                📷 Photo
+              </button>
+              <button
+                onClick={() => setManualMode("illustration")}
+                className={`rounded-md px-3 py-1.5 transition ${
+                  mode === "illustration" ? "bg-amber-400/15 text-amber-100" : "text-zinc-400 hover:text-zinc-200"
+                }`}
+              >
+                🎨 Customize
+              </button>
+            </div>
+          )}
+
           <CarPreview
             car={car}
+            mode={mode}
             paint={paint}
             wheelStyle={wheelStyle}
             caliper={caliper}
@@ -615,21 +641,25 @@ export default function CarConfigurator() {
             onPhotoAvailable={setHasPhoto}
           />
           <p className="mt-1 text-center text-[11px] text-zinc-600">
-            {hasPhoto
-              ? "Real photo for this car — the controls below are disabled since a photo can't be repainted or reshaped."
+            {mode === "photo"
+              ? "Real photo — switch to Customize to change paint, wheels, calipers, wing or stance."
               : "Stylized illustration for customization — proportions are illustrative, not a scaled reproduction of the manufacturer’s design."}
           </p>
         </div>
 
         {/* Controls */}
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 sm:p-6 space-y-6">
-          {hasPhoto && (
+          {mode === "photo" && (
             <p className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200/90">
-              This car has a real photo, so these controls are disabled — a static photo can&apos;t
-              be repainted, re-wheeled, or reshaped the way the illustration can.
+              You&apos;re viewing the real photo, so these controls are disabled here — a static
+              photo can&apos;t be repainted or reshaped. Switch to the <strong>🎨 Customize</strong> tab
+              above to actually change paint, wheels, calipers, wing, or stance.
             </p>
           )}
-          <fieldset disabled={hasPhoto} className={hasPhoto ? "space-y-6 opacity-40" : "space-y-6"}>
+          <fieldset
+            disabled={mode === "photo"}
+            className={mode === "photo" ? "space-y-6 opacity-40" : "space-y-6"}
+          >
             <div>
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
                 Paint
