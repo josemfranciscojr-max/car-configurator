@@ -77,104 +77,102 @@ function smoothBodyPath(points: ReadonlyArray<readonly [number, number]>): strin
   return d + `L${last[0]} ${last[1]} Z`;
 }
 
-// Proportions below are redrawn from real side-profile reference photos (a BMW M3
-// Competition xDrive, a Porsche 911 Carrera, and an Audi RS 6 Avant) so the coupe,
-// sedan and wagon silhouettes track actual hood length, roofline rake, and tail
-// treatment rather than a generic "car" shape.
-// Shared low-car front end (bumper -> gently curved nose -> a genuinely flat hood
-// run -> a distinctly steeper windshield rake into the A-pillar). Modern sport
-// coupes/sedans/wagons share roughly this front treatment; only the cabin/tail
-// differs by body style below.
-const LOW_FRONT: ReadonlyArray<readonly [number, number]> = [
-  [56, 236], [58, 206], [85, 196], [130, 190], [185, 186], [210, 155], [228, 115],
-];
-
+// Proportions below are traced from real side-profile reference photos (a BMW M3
+// Competition xDrive, a Porsche 911, and an Audi RS 6 Avant) so the coupe, sedan
+// and wagon silhouettes track actual hood length, roofline rake, and tail
+// treatment. Each body style gets its own front-end curve rather than a shared
+// generic one — a 911's nose is a continuous curve with no flat hood plateau,
+// while the M3/RS6 genuinely do have a flat hood run — matching that difference
+// matters more than reusing points.
 const BODY_CONFIG: Record<BodyStyle, BodyConfig> = {
-  // Flat-ish roof plateau, then a continuously *accelerating* taper (gentle at
-  // first, steep near the tail) with no trunk break — Porsche 911-style fastback.
+  // Continuous low curve from nose straight to the A-pillar (no flat hood plateau
+  // — a real 911's hood/fender line just keeps rising), flat roof, then a
+  // continuously *accelerating* taper with no trunk break — Porsche 911-style.
   coupe: {
     path: smoothBodyPath([
-      ...LOW_FRONT,
-      [270, 102], [330, 99], [390, 104], [450, 118], [510, 138], [570, 160],
-      [625, 182], [670, 200], [705, 213], [728, 224],
-      [735, 230], [740, 236],
+      [55, 236], [57, 208], [80, 198], [130, 182], [175, 158], [205, 128], [228, 108],
+      [270, 100], [330, 98], [390, 103], [450, 117], [510, 137], [570, 159],
+      [625, 181], [670, 199], [705, 212], [728, 223],
+      [735, 229], [740, 236],
     ]),
-    windowPoints: "200,178 230,120 330,104 430,122 495,148 452,158",
-    doorSeam: [325, 102, 329, 158],
+    windowPoints: "196,172 228,116 330,102 430,120 495,147 452,157",
+    doorSeam: [325, 101, 329, 157],
     sillY: 236,
     wheelCy: 246,
-    wheelR: 50,
-    frontWheelCx: 195,
-    rearWheelCx: 600,
-    spoiler: { x: 635, y: 170 },
-    mirror: { x: 222, y: 168 },
-    headlight: { x: 78, y: 200, w: 22, h: 8, angle: -10 },
+    wheelR: 54,
+    frontWheelCx: 198,
+    rearWheelCx: 602,
+    spoiler: { x: 635, y: 168 },
+    mirror: { x: 218, y: 162 },
+    headlight: { x: 74, y: 202, w: 22, h: 8, angle: -10 },
     taillight: { x: 715, y: 216, w: 16, h: 9, angle: 14 },
   },
-  // Short flat roof, then a *short, steep* rear-glass drop into a genuinely flat
-  // trunk lid (the "three-box" break), before the rear bumper — BMW M3-style.
+  // Short-ish but genuinely flat hood, then a *short, steep* rear-glass drop into
+  // a flat trunk lid (the "three-box" break), before the rear bumper — BMW
+  // M3-style; low aggressive front splitter.
   sedan: {
     path: smoothBodyPath([
-      ...LOW_FRONT,
-      [270, 99], [350, 97], [385, 105], [405, 118], [418, 135],
-      [460, 142], [520, 144], [580, 148],
-      [630, 160], [670, 178], [700, 196], [720, 210],
-      [730, 222], [735, 228], [740, 236],
+      [56, 236], [58, 210], [90, 200], [140, 192], [190, 190], [215, 154], [230, 111],
+      [270, 98], [350, 96], [385, 104], [405, 117], [418, 134],
+      [460, 141], [520, 143], [580, 147],
+      [630, 159], [670, 177], [700, 195], [720, 209],
+      [730, 221], [735, 227], [740, 236],
     ]),
-    windowPoints: "200,178 230,118 350,100 408,118 420,138 390,142",
-    doorSeam: [345, 98, 349, 145],
+    windowPoints: "198,170 228,116 350,99 408,117 420,137 390,141",
+    doorSeam: [345, 97, 349, 144],
     sillY: 236,
     wheelCy: 246,
-    wheelR: 50,
-    frontWheelCx: 200,
-    rearWheelCx: 575,
-    spoiler: { x: 555, y: 152 },
-    mirror: { x: 222, y: 168 },
-    headlight: { x: 78, y: 200, w: 22, h: 8, angle: -8 },
-    taillight: { x: 718, y: 214, w: 16, h: 10, angle: 8 },
+    wheelR: 54,
+    frontWheelCx: 202,
+    rearWheelCx: 578,
+    spoiler: { x: 555, y: 151 },
+    mirror: { x: 220, y: 158 },
+    headlight: { x: 76, y: 204, w: 22, h: 8, angle: -8 },
+    taillight: { x: 718, y: 213, w: 16, h: 10, angle: 8 },
   },
   // Like the coupe, but the flat roof plateau runs longer before a continuous
   // taper (no trunk break) — Audi Sportback-style liftback, e.g. the RS5.
   sportback: {
     path: smoothBodyPath([
-      ...LOW_FRONT,
-      [270, 98], [360, 96], [410, 102], [460, 114], [510, 132], [560, 152],
-      [610, 172], [655, 190], [695, 206], [720, 218],
-      [730, 226], [735, 231], [740, 236],
+      [56, 236], [58, 209], [85, 199], [135, 183], [178, 160], [207, 130], [228, 111],
+      [270, 97], [360, 95], [410, 101], [460, 113], [510, 131], [560, 151],
+      [610, 171], [655, 189], [695, 205], [720, 217],
+      [730, 225], [735, 230], [740, 236],
     ]),
-    windowPoints: "200,178 230,118 360,98 415,112 470,138 528,164 486,172",
-    doorSeam: [355, 97, 359, 150],
+    windowPoints: "198,171 228,115 360,97 415,111 470,137 528,163 486,171",
+    doorSeam: [355, 96, 359, 149],
     sillY: 236,
     wheelCy: 246,
-    wheelR: 50,
-    frontWheelCx: 200,
-    rearWheelCx: 590,
-    spoiler: { x: 625, y: 184 },
-    mirror: { x: 224, y: 166 },
-    headlight: { x: 78, y: 200, w: 22, h: 8, angle: -8 },
+    wheelR: 54,
+    frontWheelCx: 202,
+    rearWheelCx: 592,
+    spoiler: { x: 625, y: 183 },
+    mirror: { x: 222, y: 156 },
+    headlight: { x: 76, y: 203, w: 22, h: 8, angle: -8 },
     taillight: { x: 712, y: 220, w: 16, h: 10, angle: 12 },
   },
-  // A *very long* flat roof plateau, then a steep near-vertical tailgate drop with
+  // Long, genuinely flat hood into a *very long* flat roof plateau (the
+  // characteristic Avant roofline), then a steep near-vertical tailgate drop with
   // an integrated roof-edge lip and a visible roof rail — Audi RS 6 Avant-style.
   wagon: {
     path: smoothBodyPath([
-      ...LOW_FRONT,
-      [270, 97], [430, 90], [560, 89], [610, 91],
-      [630, 100], [642, 125], [650, 155], [656, 185], [660, 210],
-      [672, 226], [738, 235],
+      [56, 236], [58, 210], [88, 200], [150, 192], [205, 189], [223, 152], [233, 104],
+      [270, 96], [430, 89], [560, 88], [610, 90],
+      [630, 99], [642, 124], [650, 154], [656, 184], [660, 209],
+      [672, 225], [738, 235],
     ]),
-    windowPoints: "200,178 230,118 360,96 520,88 592,92 620,110 620,148",
-    doorSeam: [420, 89, 424, 148],
-    roofRail: "M300 90 L590 92",
+    windowPoints: "198,171 228,115 360,95 520,87 592,91 620,109 620,147",
+    doorSeam: [420, 88, 424, 147],
+    roofRail: "M300 89 L590 91",
     sillY: 236,
     wheelCy: 246,
-    wheelR: 50,
-    frontWheelCx: 200,
-    rearWheelCx: 610,
-    spoiler: { x: 632, y: 98 },
-    mirror: { x: 222, y: 166 },
-    headlight: { x: 78, y: 200, w: 22, h: 8, angle: -8 },
-    taillight: { x: 692, y: 224, w: 14, h: 12, angle: 3 },
+    wheelR: 54,
+    frontWheelCx: 202,
+    rearWheelCx: 612,
+    spoiler: { x: 632, y: 96 },
+    mirror: { x: 220, y: 156 },
+    headlight: { x: 76, y: 203, w: 22, h: 8, angle: -8 },
+    taillight: { x: 692, y: 223, w: 14, h: 12, angle: 3 },
   },
   // Taller nose and greenhouse, a long flat high roof, then a sloped "coupe-SUV"
   // tail with more ground clearance — Audi RS Q8-style.
@@ -303,7 +301,7 @@ function CarIllustration({
   // each wheel — this is what actually reads as a wheel arch in profile, rather
   // than the tire just poking out from under a flat rocker line.
   function flare(cx: number) {
-    const halfW = wheelR * 1.02;
+    const halfW = wheelR * 0.98;
     const dip = cfg.sillY + 7;
     return `M${cx - halfW} ${cfg.sillY} C${cx - halfW * 0.62} ${dip} ${cx + halfW * 0.62} ${dip} ${cx + halfW} ${cfg.sillY} L${cx + halfW} ${cfg.sillY - 5} L${cx - halfW} ${cfg.sillY - 5} Z`;
   }
